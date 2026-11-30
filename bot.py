@@ -22,10 +22,7 @@ from aiogram.types import (
     FSInputFile,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
-    KeyboardButton,
     Message,
-    ReplyKeyboardMarkup,
-    ReplyKeyboardRemove,
 )
 
 # =====================================================================
@@ -531,8 +528,8 @@ STATE: Dict[str, Any] = load_state()
 
 def regenerate_users_txt() -> None:
     lines = [
-        "ID | Username | Ник | Время входа | Телефон | Статус опроса",
-        "-" * 85,
+        "ID | Username | Ник | Время входа | Статус опроса",
+        "-" * 70,
     ]
     users_sorted = sorted(
         STATE["users"].values(),
@@ -543,9 +540,8 @@ def regenerate_users_txt() -> None:
         uname = f"@{u['username']}" if u.get("username") else "нет"
         nick = u.get("full_name", "Без имени").replace("\n", " ").strip()
         joined = u.get("joined_at", "-")
-        phone = u.get("phone") or "не указан"
         status = "Пройден" if u.get("completed") else "Не завершён"
-        lines.append(f"{uid} | {uname} | {nick} | {joined} | {phone} | {status}")
+        lines.append(f"{uid} | {uname} | {nick} | {joined} | {status}")
 
     tmp_txt = USERS_TXT_PATH.with_suffix(".tmp")
     with tmp_txt.open("w", encoding="utf-8") as f:
@@ -643,7 +639,6 @@ async def register_or_update_user(user: Any, bot: Bot) -> bool:
                 "username": user.username or "",
                 "full_name": user.full_name or "Без имени",
                 "joined_at": now_str(),
-                "phone": None,
                 "completed": False,
             }
         else:
@@ -661,7 +656,6 @@ async def register_or_update_user(user: Any, bot: Bot) -> bool:
 # =====================================================================
 
 class SurveyStates(StatesGroup):
-    waiting_for_contact = State()
     answering_question = State()
     waiting_for_custom_text = State()
 
@@ -677,16 +671,6 @@ def get_subscribe_keyboard() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="📢 Obuna bo'lish", url=CHANNEL_URL)],
             [InlineKeyboardButton(text="✅ Obunani tekshirish", callback_data="check_sub")],
         ]
-    )
-
-
-def get_contact_keyboard() -> ReplyKeyboardMarkup:
-    return ReplyKeyboardMarkup(
-        keyboard=[
-            [KeyboardButton(text="📱 Поделиться контактом", request_contact=True)],
-        ],
-        resize_keyboard=True,
-        one_time_keyboard=True,
     )
 
 
@@ -721,7 +705,7 @@ async def is_user_subscribed(bot: Bot, user_id: int) -> bool:
 
 
 # =====================================================================
-# 5. ОБРАБОТЧИКИ ПОЛЬЗОВАТЕЛЕЙ (ПОДПИСКА -> КОНТАКТ -> ОПРОС)
+# 5. ОБРАБОТЧИКИ ПОЛЬЗОВАТЕЛЕЙ (ПОДПИСКА -> ОПРОС)
 # =====================================================================
 
 router = Router()
@@ -734,17 +718,7 @@ async def proceed_after_subscription(message: Message, state: FSMContext, user_i
     if user_record.get("completed"):
         await state.clear()
         await message.answer(
-            "ℹ️ Siz so'rovnomani avvalroq tugatkansiz. Ishtirokingiz uchun rahmat!",
-            reply_markup=ReplyKeyboardRemove(),
-        )
-        return
-
-    if not user_record.get("phone"):
-        await state.set_state(SurveyStates.waiting_for_contact)
-        await message.answer(
-            "✅ Obuna tasdiqlandi!\n\n"
-            "So‘rovnomani boshlashdan oldin, iltimos, quyidagi tugmani bosib, telefon raqamingizni yuboring.:",
-            reply_markup=get_contact_keyboard(),
+            "ℹ️ Siz so'rovnomani avvalroq tugatkansiz. Ishtirokingiz uchun rahmat!"
         )
         return
 
@@ -758,14 +732,14 @@ async def start_survey_flow(message: Message, state: FSMContext) -> None:
 
     await state.update_data(q_index=0, answers=[])
     await state.set_state(SurveyStates.answering_question)
-    await message.answer(WELCOME_TEXT, reply_markup=ReplyKeyboardRemove())
+    await message.answer(WELCOME_TEXT)
     await send_question(message, 0)
 
 
 async def send_question(message: Message, q_index: int) -> None:
     question = QUESTIONS[q_index]
     await message.answer(
-        text=f"<b>Вопрос {q_index + 1} из {len(QUESTIONS)}</b>\n\n{html.escape(question['text'])}",
+        text=f"<b>{len(QUESTIONS)} dan {q_index + 1} chi savol.</b>\n\n{html.escape(question['text'])}",
         reply_markup=get_question_keyboard(q_index),
     )
 
@@ -782,8 +756,8 @@ async def cmd_start(message: Message, state: FSMContext, bot: Bot) -> None:
     subscribed = await is_user_subscribed(bot, user.id)
     if not subscribed:
         await message.answer(
-            "👋 Assalomu alaykum! So‘rovnomada ishtirok etish uchun rasmiy Telegram " \
-            "kanalimizga obuna bo‘lishingiz kerak. Obuna bo‘lganingizdan so‘ng, <b>«✅ " \
+            "👋 Assalomu alaykum! So‘rovnomada ishtirok etish uchun rasmiy Telegram "
+            "kanalimizga obuna bo‘lishingiz kerak. Obuna bo‘lganingizdan so‘ng, <b>«✅ "
             "Obunani tekshirish»</b> tugmasini bosing.",
             reply_markup=get_subscribe_keyboard(),
         )
@@ -812,49 +786,6 @@ async def cb_check_subscription(callback: CallbackQuery, state: FSMContext, bot:
         pass
 
     await proceed_after_subscription(callback.message, state, user.id)
-
-
-@router.message(SurveyStates.waiting_for_contact, F.contact)
-async def handle_user_contact(message: Message, state: FSMContext, bot: Bot) -> None:
-    contact = message.contact
-    user = message.from_user
-
-    if contact.user_id != user.id:
-        await message.answer(
-            "❌ Iltimos, quyidagi tugma orqali <b>o‘zingizning</b> telefon raqamingizni yuboring.",
-            reply_markup=get_contact_keyboard(),
-        )
-        return
-
-    phone = contact.phone_number
-    if not phone.startswith("+"):
-        phone = f"+{phone}"
-
-    uid_str = str(user.id)
-    async with data_lock:
-        if uid_str not in STATE["users"]:
-            STATE["users"][uid_str] = {
-                "user_id": user.id,
-                "username": user.username or "",
-                "full_name": user.full_name or "Без имени",
-                "joined_at": now_str(),
-                "phone": phone,
-                "completed": False,
-            }
-        else:
-            STATE["users"][uid_str]["phone"] = phone
-        save_state_to_disk()
-
-    asyncio.create_task(backup_state_to_telegram(bot))
-    await start_survey_flow(message, state)
-
-
-@router.message(SurveyStates.waiting_for_contact)
-async def handle_non_contact_in_contact_state(message: Message) -> None:
-    await message.answer(
-        "👇 Davom etish uchun ekranning pastidagi <b>📱 Kontaktni ulashish</b> tugmasini bosing.",
-        reply_markup=get_contact_keyboard(),
-    )
 
 
 @router.callback_query(SurveyStates.answering_question, F.data.startswith("ans:"))
@@ -986,383 +917,4 @@ async def finish_survey(
         user_info = STATE["users"].setdefault(
             uid_str,
             {
-                "user_id": user.id,
-                "username": user.username or "",
-                "full_name": user.full_name or "Без имени",
-                "joined_at": finished_at,
-                "phone": "не указан",
-                "completed": True,
-            },
-        )
-        user_info["completed"] = True
-        phone = user_info.get("phone") or "не указан"
-
-        STATE["responses"].append(
-            {
-                "user_id": user.id,
-                "username": user.username or "",
-                "full_name": user.full_name or "Без имени",
-                "phone": phone,
-                "finished_at": finished_at,
-                "answers": answers,
-            }
-        )
-        save_state_to_disk()
-
-    # 1. Отправляем финальный текст пользователю
-    await message.answer(FINISH_TEXT, reply_markup=ReplyKeyboardRemove())
-
-    # 2. Отправляем единое сообщение в группу с телефоном и всеми выбранными вариантами
-    uname_display = f"@{html.escape(user.username)}" if user.username else "нет"
-    name_display = html.escape(user.full_name or "Без имени")
-
-    group_lines = [
-        "📋 <b>Новая анкета опроса</b>",
-        "",
-        f"📱 <b>Телефон:</b> <code>{html.escape(phone)}</code>",
-        f"👤 <b>Пользователь:</b> {name_display} ({uname_display})",
-        f"🆔 <b>ID:</b> <code>{user.id}</code>",
-        f"🕒 <b>Время:</b> {finished_at}",
-        "",
-        "<b>Выбранные ответы:</b>",
-    ]
-    for item in answers:
-        q_t = html.escape(item["question_text"])
-        a_t = html.escape(item["answer"])
-        group_lines.append(f"• <b>{q_t}</b>\n   👉 {a_t}")
-
-    try:
-        await bot.send_message(chat_id=GROUP_ID, text="\n".join(group_lines))
-    except Exception as e:
-        logger.error(f"Ошибка отправки отчёта в группу {GROUP_ID}: {e}")
-
-    # 3. Сохраняем резервную копию у главного админа
-    asyncio.create_task(backup_state_to_telegram(bot))
-
-
-# =====================================================================
-# 6. АДМИН-КОМАНДЫ (/users, /stat, /send, /restore, /reset_me)
-# =====================================================================
-
-def is_admin(user_id: int) -> bool:
-    return user_id in ADMIN_IDS
-
-
-@router.message(Command("users"))
-async def cmd_users(message: Message) -> None:
-    if not is_admin(message.from_user.id):
-        return
-
-    async with data_lock:
-        regenerate_users_txt()
-        total_users = len(STATE["users"])
-        with_phone = sum(1 for u in STATE["users"].values() if u.get("phone"))
-        completed = sum(1 for u in STATE["users"].values() if u.get("completed"))
-
-    caption = (
-        "👥 <b>Статистика пользователей бота</b>\n\n"
-        f"• Всего зашли в бот: <b>{total_users}</b>\n"
-        f"• Поделились контактом: <b>{with_phone}</b>\n"
-        f"• Полностью прошли опрос: <b>{completed}</b>\n\n"
-        "📄 Полный список (ID, username, Ник, время входа, телефон) прикреплён в файле <code>users.txt</code>."
-    )
-    await message.answer_document(
-        document=FSInputFile(USERS_TXT_PATH, filename="users.txt"),
-        caption=caption,
-    )
-
-
-@router.message(Command("stat"))
-async def cmd_stat(message: Message) -> None:
-    if not is_admin(message.from_user.id):
-        return
-
-    async with data_lock:
-        responses = list(STATE["responses"])
-        total_users = len(STATE["users"])
-
-    total_participants = len(responses)
-    if total_participants == 0:
-        await message.answer(
-            f"📊 <b>Статистика опроса</b>\n\n"
-            f"Всего пользователей в боте: <b>{total_users}</b>\n"
-            f"Завершили опрос: <b>0</b>\n\n"
-            f"Пока никто не завершил опрос."
-        )
-        return
-
-    header = (
-        f"📊 <b>ПОЛНАЯ СТАТИСТИКА ОПРОСА</b>\n\n"
-        f"👥 Всего пользователей в боте: <b>{total_users}</b>\n"
-        f"✅ Общее количество участников опроса: <b>{total_participants}</b>\n"
-        f"{'─' * 28}\n"
-    )
-
-    blocks: List[str] = [header]
-
-    for q in QUESTIONS:
-        qid = q["id"]
-        qtext = html.escape(q["text"])
-        counts: Dict[str, int] = {opt: 0 for opt in q["options"]}
-        custom_answers: List[str] = []
-
-        for resp in responses:
-            for ans in resp.get("answers", []):
-                if ans.get("question_id") == qid:
-                    if ans.get("is_custom"):
-                        custom_answers.append(ans.get("raw_custom", ans.get("answer", "")))
-                    else:
-                        chosen = ans.get("answer", "")
-                        counts[chosen] = counts.get(chosen, 0) + 1
-
-        if q.get("allow_custom") or custom_answers:
-            counts["✍️ Свой вариант"] = len(custom_answers)
-
-        q_total = sum(counts.values())
-        max_votes = max(counts.values()) if counts else 0
-        winners = [k for k, v in counts.items() if v == max_votes and v > 0]
-
-        q_lines = [f"\n<b>{qtext}</b>"]
-        for opt_name, vote_count in counts.items():
-            pct = (vote_count / q_total * 100) if q_total > 0 else 0.0
-            q_lines.append(f"  • {html.escape(opt_name)}: <b>{vote_count}</b> ({pct:.1f}%)")
-
-        if winners:
-            winners_str = ", ".join(html.escape(w) for w in winners)
-            q_lines.append(f"🏆 <b>Побеждает:</b> {winners_str} ({max_votes} гол.)")
-        else:
-            q_lines.append("🏆 <b>Побеждает:</b> нет голосов")
-
-        if custom_answers:
-            last_customs = custom_answers[-5:]
-            customs_formatted = "; ".join(f"«{html.escape(c)}»" for c in last_customs)
-            q_lines.append(f"💬 <i>Последние свои варианты:</i> {customs_formatted}")
-
-        blocks.append("\n".join(q_lines))
-
-    # Разбиваем по сообщениям, если статистика превышает лимит Telegram в 4096 символов
-    current_msg = ""
-    for block in blocks:
-        if len(current_msg) + len(block) + 2 > 3900:
-            await message.answer(current_msg)
-            current_msg = block
-        else:
-            current_msg = f"{current_msg}\n{block}" if current_msg else block
-
-    if current_msg:
-        await message.answer(current_msg)
-
-
-@router.message(Command("send"))
-async def cmd_send(message: Message, state: FSMContext) -> None:
-    if not is_admin(message.from_user.id):
-        return
-
-    total_users = len(STATE["users"])
-    if total_users == 0:
-        await message.answer("⚠️ В базе пока нет ни одного пользователя для рассылки.")
-        return
-
-    await state.set_state(AdminStates.waiting_for_broadcast)
-    await message.answer(
-        f"📢 <b>Режим рассылки</b> (получателей в базе: <b>{total_users}</b>)\n\n"
-        "Отправьте сообщение (текст, фото, видео или файл), которое нужно разослать всем пользователям.\n"
-        "Для отмены отправьте /cancel."
-    )
-
-
-@router.message(Command("cancel"))
-async def cmd_cancel(message: Message, state: FSMContext) -> None:
-    if not is_admin(message.from_user.id):
-        return
-    await state.clear()
-    await message.answer("❌ Действие отменено.")
-
-
-@router.message(AdminStates.waiting_for_broadcast)
-async def receive_broadcast_content(message: Message, state: FSMContext) -> None:
-    if not is_admin(message.from_user.id):
-        return
-
-    await state.update_data(
-        from_chat_id=message.chat.id,
-        message_id=message.message_id,
-    )
-    await state.set_state(AdminStates.confirm_broadcast)
-
-    total_users = len(STATE["users"])
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=f"✅ Отправить ({total_users} чел.)",
-                    callback_data="broadcast_confirm",
-                ),
-                InlineKeyboardButton(text="❌ Отмена", callback_data="broadcast_cancel"),
-            ]
-        ]
-    )
-    await message.answer(
-        "Подтвердите запуск рассылки этого сообщения всем пользователям:",
-        reply_markup=kb,
-    )
-
-
-@router.callback_query(AdminStates.confirm_broadcast, F.data == "broadcast_cancel")
-async def cb_broadcast_cancel(callback: CallbackQuery, state: FSMContext) -> None:
-    if not is_admin(callback.from_user.id):
-        return
-    await state.clear()
-    await callback.message.edit_text("❌ Рассылка отменена.")
-    await callback.answer()
-
-
-@router.callback_query(AdminStates.confirm_broadcast, F.data == "broadcast_confirm")
-async def cb_broadcast_execute(callback: CallbackQuery, state: FSMContext, bot: Bot) -> None:
-    if not is_admin(callback.from_user.id):
-        return
-
-    data = await state.get_data()
-    from_chat_id = data["from_chat_id"]
-    msg_id = data["message_id"]
-    await state.clear()
-
-    user_ids = [int(uid) for uid in STATE["users"].keys()]
-    await callback.message.edit_text(f"⏳ Начинаю рассылку для {len(user_ids)} пользователей...")
-    await callback.answer()
-
-    sent_count = 0
-    failed_count = 0
-
-    for uid in user_ids:
-        try:
-            await bot.copy_message(
-                chat_id=uid,
-                from_chat_id=from_chat_id,
-                message_id=msg_id,
-            )
-            sent_count += 1
-        except TelegramRetryAfter as e:
-            await asyncio.sleep(e.retry_after)
-            try:
-                await bot.copy_message(chat_id=uid, from_chat_id=from_chat_id, message_id=msg_id)
-                sent_count += 1
-            except Exception:
-                failed_count += 1
-        except (TelegramForbiddenError, TelegramBadRequest):
-            failed_count += 1
-        except Exception:
-            failed_count += 1
-
-        await asyncio.sleep(0.05)
-
-    await callback.message.answer(
-        f"✅ <b>Рассылка завершена!</b>\n\n"
-        f"• Успешно доставлено: <b>{sent_count}</b>\n"
-        f"• Не доставлено (бот заблокирован): <b>{failed_count}</b>"
-    )
-
-
-@router.message(Command("restore"))
-async def cmd_restore(message: Message, bot: Bot) -> None:
-    """Ручное восстановление базы: ответьте /restore на любой файл state.json."""
-    if not is_admin(message.from_user.id):
-        return
-
-    replied = message.reply_to_message
-    if not replied or not replied.document:
-        await message.answer("⚠️ Ответьте командой <code>/restore</code> на файл <code>state.json</code>.")
-        return
-
-    file_info = await bot.get_file(replied.document.file_id)
-    await bot.download_file(file_info.file_path, destination=STATE_JSON_PATH)
-    restored = load_state()
-
-    async with data_lock:
-        STATE.clear()
-        STATE.update(restored)
-        save_state_to_disk()
-
-    await message.answer(
-        f"✅ База восстановлена!\n"
-        f"• Пользователей: <b>{len(STATE['users'])}</b>\n"
-        f"• Пройденных опросов: <b>{len(STATE['responses'])}</b>"
-    )
-
-
-@router.message(Command("reset_me"))
-async def cmd_reset_me(message: Message, state: FSMContext) -> None:
-    """Команда только для админов: сбрасывает статус прохождения опроса для повторного теста."""
-    if not is_admin(message.from_user.id):
-        return
-
-    uid_str = str(message.from_user.id)
-    async with data_lock:
-        if uid_str in STATE["users"]:
-            STATE["users"][uid_str]["completed"] = False
-            save_state_to_disk()
-    await state.clear()
-    await message.answer("🔄 Ваш статус опроса сброшен. Нажмите /start для повторного теста.")
-
-
-# =====================================================================
-# 7. ВЕБ-СЕРВЕР ДЛЯ RENDER.COM И ПИНГ КАЖДЫЕ 10 СЕКУНД
-# =====================================================================
-
-async def handle_healthcheck(request: web.Request) -> web.Response:
-    return web.Response(text="Bot is alive!", status=200)
-
-
-async def start_web_server() -> int:
-    port = int(os.getenv("PORT", "10000"))
-    app = web.Application()
-    app.router.add_get("/", handle_healthcheck)
-    app.router.add_get("/ping", handle_healthcheck)
-
-    runner = web.AppRunner(app)
-    await runner.setup()
-    site = web.TCPSite(runner, host="0.0.0.0", port=port)
-    await site.start()
-    logger.info(f"HTTP-сервер запущен на порту {port}")
-    return port
-
-
-async def keep_alive_ping_loop(port: int) -> None:
-    """Каждые 10 секунд отправляет пинг на сервер, чтобы поддерживать активность."""
-    external_url = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
-    local_url = f"http://127.0.0.1:{port}/ping"
-
-    async with aiohttp.ClientSession() as session:
-        while True:
-            await asyncio.sleep(PING_INTERVAL_SECONDS)
-            target_url = f"{external_url}/ping" if external_url else local_url
-            try:
-                async with session.get(target_url, timeout=aiohttp.ClientTimeout(total=8)) as resp:
-                    logger.debug(f"Ping -> {target_url} [{resp.status}]")
-            except Exception as e:
-                logger.warning(f"Ошибка пинга {target_url}: {e}")
-
-
-# =====================================================================
-# 8. ТОЧКА ВХОДА
-# =====================================================================
-
-async def main() -> None:
-    bot = Bot(
-        token=BOT_TOKEN,
-        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-    )
-    dp = Dispatcher(storage=MemoryStorage())
-    dp.include_router(router)
-
-    await restore_from_pinned_backup(bot)
-    port = await start_web_server()
-    asyncio.create_task(keep_alive_ping_loop(port))
-
-    logger.info("Бот запущен и готов к работе...")
-    await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
+                "user
