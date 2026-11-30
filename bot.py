@@ -39,7 +39,7 @@ if not BOT_TOKEN:
 CHANNEL_ID = -1001211466666
 CHANNEL_URL = "https://t.me/Yangiyolliklaruz"
 
-GROUP_ID = -5511508238
+GROUP_ID = -1005662520483
 ADMIN_IDS = [1281646026, 105237766]
 
 USERS_TXT_PATH = Path("users.txt")
@@ -674,8 +674,8 @@ class AdminStates(StatesGroup):
 def get_subscribe_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="📢 Подписаться на канал", url=CHANNEL_URL)],
-            [InlineKeyboardButton(text="✅ Проверить подписку", callback_data="check_sub")],
+            [InlineKeyboardButton(text="📢 Obuna bo'lish", url=CHANNEL_URL)],
+            [InlineKeyboardButton(text="✅ Obunani tekshirish", callback_data="check_sub")],
         ]
     )
 
@@ -699,7 +699,7 @@ def get_question_keyboard(q_index: int) -> InlineKeyboardMarkup:
         )
     if question.get("allow_custom"):
         rows.append(
-            [InlineKeyboardButton(text="✍️ Свой вариант", callback_data=f"custom:{q_index}")]
+            [InlineKeyboardButton(text="✍️ O'zim kiritaman", callback_data=f"custom:{q_index}")]
         )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -713,10 +713,10 @@ async def is_user_subscribed(bot: Bot, user_id: int) -> bool:
             ChatMemberStatus.CREATOR,
         )
     except TelegramBadRequest as e:
-        logger.error(f"Ошибка проверки подписки для {user_id}: {e}")
+        logger.error(f"Obunani tekshirishda xato {user_id}: {e}")
         return False
     except Exception as e:
-        logger.error(f"Неизвестная ошибка проверки подписки: {e}")
+        logger.error(f"Obunani tekshirishda nomalum xato: {e}")
         return False
 
 
@@ -734,7 +734,7 @@ async def proceed_after_subscription(message: Message, state: FSMContext, user_i
     if user_record.get("completed"):
         await state.clear()
         await message.answer(
-            "ℹ️ Вы уже прошли этот опрос ранее. Спасибо за ваше участие!",
+            "ℹ️ Siz so'rovnomani avvalroq tugatkansiz. Ishtirokingiz uchun rahmat!",
             reply_markup=ReplyKeyboardRemove(),
         )
         return
@@ -742,8 +742,8 @@ async def proceed_after_subscription(message: Message, state: FSMContext, user_i
     if not user_record.get("phone"):
         await state.set_state(SurveyStates.waiting_for_contact)
         await message.answer(
-            "✅ Подписка подтверждена!\n\n"
-            "Перед началом опроса, пожалуйста, поделитесь своим номером телефона, нажав на кнопку ниже:",
+            "✅ Obuna tasdiqlandi!\n\n"
+            "So‘rovnomani boshlashdan oldin, iltimos, quyidagi tugmani bosib, telefon raqamingizni yuboring.:",
             reply_markup=get_contact_keyboard(),
         )
         return
@@ -753,7 +753,7 @@ async def proceed_after_subscription(message: Message, state: FSMContext, user_i
 
 async def start_survey_flow(message: Message, state: FSMContext) -> None:
     if not QUESTIONS:
-        await message.answer("⚠️ Список вопросов пока пуст.")
+        await message.answer("⚠️ Savollar ro'yxati bo'sh.")
         return
 
     await state.update_data(q_index=0, answers=[])
@@ -782,9 +782,9 @@ async def cmd_start(message: Message, state: FSMContext, bot: Bot) -> None:
     subscribed = await is_user_subscribed(bot, user.id)
     if not subscribed:
         await message.answer(
-            "👋 Здравствуйте!\n\n"
-            "Для доступа к опросу необходимо подписаться на наш официальный Telegram-канал. "
-            "После подписки нажмите кнопку <b>«✅ Проверить подписку»</b>.",
+            "👋 Assalomu alaykum! So‘rovnomada ishtirok etish uchun rasmiy Telegram " \
+            "kanalimizga obuna bo‘lishingiz kerak. Obuna bo‘lganingizdan so‘ng, <b>«✅ " \
+            "Obunani tekshirish»</b> tugmasini bosing.",
             reply_markup=get_subscribe_keyboard(),
         )
         return
@@ -800,12 +800,12 @@ async def cb_check_subscription(callback: CallbackQuery, state: FSMContext, bot:
     subscribed = await is_user_subscribed(bot, user.id)
     if not subscribed:
         await callback.answer(
-            "❌ Вы ещё не подписались на канал! Сначала подпишитесь, затем нажмите «Проверить».",
+            "❌ Siz hali kanalimizga obuna bo‘lmadingiz! Avval kanalga obuna bo‘ling, so‘ng «✅ Obunani tekshirish» tugmasini bosing.",
             show_alert=True,
         )
         return
 
-    await callback.answer("✅ Подписка подтверждена!")
+    await callback.answer("✅ Obuna tasdiqlandi!")
     try:
         await callback.message.delete()
     except Exception:
@@ -821,7 +821,7 @@ async def handle_user_contact(message: Message, state: FSMContext, bot: Bot) -> 
 
     if contact.user_id != user.id:
         await message.answer(
-            "❌ Пожалуйста, отправьте именно <b>свой</b> контакт с помощью кнопки ниже.",
+            "❌ Iltimos, quyidagi tugma orqali <b>o‘zingizning</b> telefon raqamingizni yuboring.",
             reply_markup=get_contact_keyboard(),
         )
         return
@@ -852,7 +852,7 @@ async def handle_user_contact(message: Message, state: FSMContext, bot: Bot) -> 
 @router.message(SurveyStates.waiting_for_contact)
 async def handle_non_contact_in_contact_state(message: Message) -> None:
     await message.answer(
-        "👇 Нажмите на кнопку <b>«📱 Поделиться контактом»</b> внизу экрана, чтобы продолжить.",
+        "👇 Davom etish uchun ekranning pastidagi <b>📱 Kontaktni ulashish</b> tugmasini bosing.",
         reply_markup=get_contact_keyboard(),
     )
 
@@ -866,7 +866,7 @@ async def handle_option_choice(callback: CallbackQuery, state: FSMContext, bot: 
     fsm_data = await state.get_data()
     current_q = fsm_data.get("q_index", 0)
     if q_index != current_q:
-        await callback.answer("Этот вопрос уже пройден.", show_alert=False)
+        await callback.answer("Bu savoldan o'tgansiz.", show_alert=False)
         return
 
     question = QUESTIONS[q_index]
@@ -878,7 +878,7 @@ async def handle_option_choice(callback: CallbackQuery, state: FSMContext, bot: 
             text=(
                 f"<b>Вопрос {q_index + 1} из {len(QUESTIONS)}</b>\n"
                 f"{html.escape(question['text'])}\n\n"
-                f"✔ Ваш выбор: <b>{html.escape(chosen_option)}</b>"
+                f"✔ Tanlovingiz: <b>{html.escape(chosen_option)}</b>"
             )
         )
     except Exception:
@@ -909,7 +909,7 @@ async def handle_custom_button(callback: CallbackQuery, state: FSMContext) -> No
     current_q = fsm_data.get("q_index", 0)
 
     if q_index != current_q:
-        await callback.answer("Этот вопрос уже пройден.", show_alert=False)
+        await callback.answer("Bu savol tugallangan.", show_alert=False)
         return
 
     question = QUESTIONS[q_index]
@@ -919,7 +919,7 @@ async def handle_custom_button(callback: CallbackQuery, state: FSMContext) -> No
             text=(
                 f"<b>Вопрос {q_index + 1} из {len(QUESTIONS)}</b>\n"
                 f"{html.escape(question['text'])}\n\n"
-                f"✍️ <i>Вы выбрали ввод своего варианта...</i>"
+                f"✍️ <i>Siz o‘z variantingizni kiritishni tanladingiz. Iltimos, javobingizni quyida yozib yuboring.</i>"
             )
         )
     except Exception:
@@ -927,7 +927,7 @@ async def handle_custom_button(callback: CallbackQuery, state: FSMContext) -> No
 
     await state.set_state(SurveyStates.waiting_for_custom_text)
     await callback.message.answer(
-        "✍️ Напишите свой вариант ответа обычным текстовым сообщением и отправьте его:"
+        "✍️O‘z javob variantingizni oddiy matn ko‘rinishida yozib, yuboring...:"
     )
 
 
@@ -935,11 +935,11 @@ async def handle_custom_button(callback: CallbackQuery, state: FSMContext) -> No
 async def handle_custom_text_input(message: Message, state: FSMContext, bot: Bot) -> None:
     custom_text = message.text.strip()
     if not custom_text:
-        await message.answer("⚠️ Пожалуйста, введите непустой текстовый ответ:")
+        await message.answer("⚠️ Iltimos, bo‘sh bo‘lmagan matnli javob kiriting.:")
         return
 
     if len(custom_text) > 500:
-        await message.answer("⚠️ Слишком длинный ответ (максимум 500 символов). Сократите и отправьте снова:")
+        await message.answer("⚠️ Javobingiz juda uzun (eng ko‘pi 500 ta belgi). Iltimos, qisqartirib, qayta yuboring...:")
         return
 
     fsm_data = await state.get_data()
@@ -968,7 +968,7 @@ async def handle_custom_text_input(message: Message, state: FSMContext, bot: Bot
 
 @router.message(SurveyStates.waiting_for_custom_text)
 async def handle_non_text_in_custom_state(message: Message) -> None:
-    await message.answer("⚠️ Пожалуйста, отправьте свой вариант именно текстовым сообщением.")
+    await message.answer("⚠️ Iltimos, o‘z variantingizni aynan matnli xabar ko‘rinishida yuboring.")
 
 
 async def finish_survey(
