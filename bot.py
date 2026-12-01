@@ -426,6 +426,7 @@ QUESTIONS: List[Dict[str, Any]] = [
         "id": "q18",
         "text": "18. 2026-yilda Yangiyo‘lda aholiga eng ko‘p foydasi tekkan bloger kim?",
         "options": [
+            "Aynur Aliyeva",
             "sindor_blog",
             "Boybola1 (Dostonxoja Umarof)",
             "Yangiyolda_Yangiyol (Asadbek)",
@@ -1009,61 +1010,59 @@ async def cmd_stat(message: Message) -> None:
     total_participants = len(responses)
     if total_participants == 0:
         await message.answer(
-            f"📊 <b>Статистика опроса</b>\n\n"
-            f"Всего пользователей в боте: <b>{total_users}</b>\n"
-            f"Завершили опрос: <b>0</b>\n\n"
+            f"🏆 <b>ЛИДЕРЫ ОПРОСА</b>\n\n"
+            f"👥 Всего пользователей в боте: <b>{total_users}</b>\n"
+            f"✅ Завершили опрос: <b>0</b>\n\n"
             f"Пока никто не завершил опрос."
         )
         return
 
     header = (
-        f"📊 <b>ПОЛНАЯ СТАТИСТИКА ОПРОСА</b>\n\n"
+        f"🏆 <b>ЛИДЕРЫ ОПРОСА (ПОБЕДИТЕЛИ)</b>\n\n"
         f"👥 Всего пользователей в боте: <b>{total_users}</b>\n"
-        f"✅ Общее количество участников опроса: <b>{total_participants}</b>\n"
-        f"{'─' * 28}\n"
+        f"✅ Завершили опрос: <b>{total_participants}</b>\n"
+        f"{'─' * 28}"
     )
 
     blocks: List[str] = [header]
 
     for q in QUESTIONS:
         qid = q["id"]
-        qtext = html.escape(q["text"])
+        # Берём первую строку вопроса, чтобы итоги выглядели аккуратно и компактно
+        q_title = html.escape(q["text"].splitlines()[0])
         counts: Dict[str, int] = {opt: 0 for opt in q["options"]}
-        custom_answers: List[str] = []
+        custom_count = 0
 
         for resp in responses:
             for ans in resp.get("answers", []):
                 if ans.get("question_id") == qid:
                     if ans.get("is_custom"):
-                        custom_answers.append(ans.get("raw_custom", ans.get("answer", "")))
+                        custom_count += 1
                     else:
                         chosen = ans.get("answer", "")
                         counts[chosen] = counts.get(chosen, 0) + 1
 
-        if q.get("allow_custom") or custom_answers:
-            counts["✍️ Свой вариант"] = len(custom_answers)
+        if q.get("allow_custom") or custom_count > 0:
+            counts["✍️ Свой вариант"] = custom_count
 
         q_total = sum(counts.values())
         max_votes = max(counts.values()) if counts else 0
         winners = [k for k, v in counts.items() if v == max_votes and v > 0]
 
-        q_lines = [f"\n<b>{qtext}</b>"]
-        for opt_name, vote_count in counts.items():
-            pct = (vote_count / q_total * 100) if q_total > 0 else 0.0
-            q_lines.append(f"  • {html.escape(opt_name)}: <b>{vote_count}</b> ({pct:.1f}%)")
-
-        if winners:
+        if winners and q_total > 0:
+            pct = max_votes / q_total * 100
             winners_str = ", ".join(html.escape(w) for w in winners)
-            q_lines.append(f"🏆 <b>Побеждает:</b> {winners_str} ({max_votes} гол.)")
+            block = (
+                f"\n<b>{q_title}</b>\n"
+                f"🥇 {winners_str} — <b>{max_votes} гол.</b> ({pct:.1f}%)"
+            )
         else:
-            q_lines.append("🏆 <b>Побеждает:</b> нет голосов")
+            block = (
+                f"\n<b>{q_title}</b>\n"
+                f"➖ <i>Нет голосов</i>"
+            )
 
-        if custom_answers:
-            last_customs = custom_answers[-5:]
-            customs_formatted = "; ".join(f"«{html.escape(c)}»" for c in last_customs)
-            q_lines.append(f"💬 <i>Последние свои варианты:</i> {customs_formatted}")
-
-        blocks.append("\n".join(q_lines))
+        blocks.append(block)
 
     # Разбиваем по сообщениям, если статистика превышает лимит Telegram в 4096 символов
     current_msg = ""
